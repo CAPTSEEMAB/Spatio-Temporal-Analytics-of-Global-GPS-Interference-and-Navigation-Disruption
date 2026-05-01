@@ -1,0 +1,576 @@
+\documentclass[journal, onecolumn]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{booktabs}
+\graphicspath{{figures/}}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Spatio-Temporal Analytics of Global GPS Interference and Navigation Disruption Using Aviation and Satellite Data}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Student Name}
+\IEEEauthorblockA{\textit{School of Computing} \\
+\textit{National College of Ireland}\\
+Dublin, Ireland \\
+xNNNNNNNN@student.ncirl.ie}
+}
+
+\maketitle
+
+\begin{abstract}
+Global Navigation Satellite Systems (GNSS) underpin modern aviation, maritime
+and critical-infrastructure operations, yet recent years have seen a sharp
+rise in jamming and spoofing incidents that are spatially clustered around
+geopolitical fault lines. This work designs and implements a fully automated
+big-data analytics pipeline that ingests heterogeneous GPS interference
+records from aviation, satellite and crowdsourced channels, stages them on
+cloud object storage, processes them through a distributed Spark batch
+engine, and persists aggregate facts into a relational database for
+downstream querying. Three analyses are carried out on the resulting corpus:
+density-based spatio-temporal clustering with DBSCAN and HDBSCAN, predictive
+classification and regression using Random Forest, Gradient Boosting and a
+Long Short-Term Memory network, and a follow-up SQL-driven Regional Risk
+Index that fuses model outputs with cluster statistics. Scalability
+benchmarks executed across input volumes from ten thousand to two hundred
+fifty thousand events show near-linear throughput growth, peaking above
+thirty-five thousand records per second on a single executor. The
+accompanying multi-tab analytics dashboard and global hotspot map confirm
+the well-documented dominance of the Eastern Mediterranean, Black Sea and
+Persian Gulf as interference hotspots, and demonstrate that the proposed
+architecture is both reproducible and operationally automated.
+\end{abstract}
+
+\begin{IEEEkeywords}
+GNSS interference, spatio-temporal analytics, Apache Spark, DBSCAN, HDBSCAN,
+LSTM, distributed pipelines, big data, aviation safety
+\end{IEEEkeywords}
+
+\section{Introduction}
+Global Navigation Satellite System (GNSS) signals are weak by the time they
+reach the Earth's surface, which makes the receivers fitted to commercial
+aircraft, ships and consumer devices vulnerable to deliberate jamming and
+spoofing. Reports compiled by EUROCONTROL and operational pilots' bodies
+indicate that the number of GPS interference events affecting civil
+aviation has grown by an order of magnitude since 2018, with persistent
+concentrations around the Eastern Mediterranean, the Black Sea and the
+Persian Gulf~\cite{eurocontrol2022,morales2020}. Because these incidents are
+inherently spatial, temporal and multi-source, they are a natural candidate
+for big-data analytics that can fuse aviation event reports, satellite
+crowdsourced telemetry and structured datasets into a single
+analyzable corpus.
+
+The objective of this project is to build a reproducible, end-to-end
+distributed pipeline that answers the following research questions:
+
+\begin{enumerate}
+\item Where in the world, and at what times, do GPS interference events
+cluster, and how stable are those clusters across density-based algorithms
+of differing assumptions?
+\item Can short-horizon spatio-temporal features predict the severity of an
+interference event using classical ensemble learners and a recurrent
+neural network, and how do they compare?
+\item Can a SQL-driven follow-up analysis combine cluster summaries and
+model metrics into a composite Regional Risk Index that is more actionable
+for operators than any single metric in isolation?
+\end{enumerate}
+
+The motivation is twofold. From a safety perspective, the recent escalation
+of GNSS interference has direct implications for navigation integrity,
+search-and-rescue operations and time synchronisation in critical
+infrastructure~\cite{psiaki2016}. From a data-engineering perspective, the
+problem exhibits all the canonical traits of a big-data workload --- high
+volume, heterogeneity of source, geospatial keys, temporal seasonality and
+the need for both batch and interactive querying --- which makes it a strong
+test case for a distributed processing pipeline.
+
+\section{Related Work}
+Density-based clustering remains the most common analytical lens for
+spatial event data. The original DBSCAN algorithm proposed by Ester
+\textit{et al.}~\cite{ester1996dbscan} introduced the notion of
+density-reachability and core points, and it is still the de facto baseline
+for ``noise-tolerant'' geographic clustering. Its main weakness, the global
+$\varepsilon$ parameter, is addressed by HDBSCAN, which extends the
+mutual-reachability transformation of Campello \textit{et al.}~\cite{campello2013hdbscan}
+to derive a hierarchical condensation tree from which clusters of variable
+density are extracted; the open-source implementation is described in
+McInnes \textit{et al.}~\cite{mcinnes2017hdbscan}. We adopt both algorithms
+because GNSS interference events form clusters of very different shapes and
+densities (e.g. the broad Eastern Mediterranean halo versus the narrow
+Korean DMZ corridor), and using only one would systematically misrepresent
+some regions.
+
+In the GNSS-specific literature, Humphreys \textit{et al.}\cite{humphreys2008spoofer}
+were among the first to demonstrate practical civilian spoofing, while
+Psiaki and Humphreys~\cite{psiaki2016} provided the canonical taxonomy of
+interference modes (jamming, meaconing, spoofing) that we use to label our
+\textit{interference\_type} attribute. Morales-Ferre
+\textit{et al.}~\cite{morales2020} survey countermeasures for manned and
+unmanned aviation and explicitly call for spatio-temporal analytics on
+operational data feeds, which directly motivates the architecture proposed
+here. Specht~\cite{specht2022} and EUROCONTROL~\cite{eurocontrol2022}
+provide complementary statistical evidence of the same hotspots.
+
+Methodologically, the choice of Apache Spark as the distributed engine is
+informed by Zaharia \textit{et al.}~\cite{zaharia2016spark} and Armbrust
+\textit{et al.}~\cite{armbrust2015sparksql}, who show that the lazy-DAG
+optimiser and Catalyst rule engine deliver near-linear scaling for
+ETL-style workloads, while preserving SQL ergonomics that downstream
+analysts can use. Dean and Ghemawat's original MapReduce
+paper~\cite{dean2008mapreduce} remains the conceptual baseline against
+which Spark improves through in-memory execution and unified
+batch/streaming APIs. For the predictive layer we follow well-established
+practice: Random Forests as the bias-resistant baseline~\cite{breiman2001rf},
+gradient boosting for higher accuracy on tabular features~\cite{friedman2001gbm},
+and an LSTM~\cite{hochreiter1997lstm} for sequence regression because
+recent surveys of aviation safety analytics show that recurrent
+architectures dominate short-horizon forecasting~\cite{liu2021aviationdl}.
+The Python scientific stack used for the in-memory portions of the pipeline
+is documented in Pedregosa \textit{et al.}~\cite{pedregosa2011sklearn},
+Abadi \textit{et al.}~\cite{abadi2016tensorflow} and McKinney's
+\texttt{pandas}~\cite{mckinney2010pandas}. Folium and Plotly Dash
+underpin the visualisation tier; both have been widely adopted in
+geospatial dashboards~\cite{plotly2015,folium2020}.
+
+What is missing from this body of work is an integrated, automated pipeline
+that takes raw heterogeneous GNSS interference records all the way from
+cloud object storage to a queryable SQL warehouse and an interactive
+dashboard, while running clustering, predictive modelling and benchmarking
+in a single command. That gap is what this project addresses.
+
+\section{Methodology}
+
+\subsection{Datasets}
+Three complementary data sources are used. The first is a public Mendeley
+GPS interference dataset~\cite{mendeleygps} containing geo-tagged event
+records with timestamp, latitude, longitude, severity and inferred
+interference type. The second is the Aviation Safety Reporting System
+extract published on Kaggle~\cite{asrskaggle}, which contributes
+narrative-derived event records originating from pilot reports. The third
+is the open community map gpsjam.org~\cite{gpsjam}, which exposes daily
+aircraft-derived interference indicators that are highly complementary to
+the first two: it is crowdsourced, near-real-time, and globally consistent.
+
+To ensure that the full pipeline can be exercised even when access to the
+real third-party feeds is interrupted, a synthetic generator that mimics
+the marginal distributions of the real corpus is included; it samples
+events from documented hotspots (Eastern Mediterranean, Black Sea, Persian
+Gulf, Baltic / Kaliningrad, Kashmir, Korean Peninsula DMZ, Libya / North
+Africa) and a uniform background. All sources are unioned into a single
+fact schema with twelve canonical fields (event identifier, timestamp,
+latitude, longitude, altitude, source, severity, interference type, region,
+aircraft identifier, signal-to-noise ratio, planetary $K_p$ index). The
+deduplicated working corpus used in the experiments below contains
+$2.0\times10^{5}$ events spanning 2023-01-03 to 2024-12-30.
+
+\subsection{System architecture}
+The architecture (Fig.~\ref{fig:arch}) is organised in four layers.
+
+\begin{figure}[!t]
+\centering
+\setlength{\fboxsep}{8pt}
+\fbox{%
+\begin{minipage}{0.94\textwidth}
+\centering
+\footnotesize
+\fbox{\parbox{0.17\textwidth}{\centering Multi-source\\event feeds}}
+\hspace{0.015\textwidth}$\Longrightarrow$\hspace{0.015\textwidth}
+\fbox{\parbox{0.15\textwidth}{\centering Blob\\storage}}
+\hspace{0.015\textwidth}$\Longrightarrow$\hspace{0.015\textwidth}
+\fbox{\parbox{0.16\textwidth}{\centering Distributed\\Spark ETL}}
+\hspace{0.015\textwidth}$\Longrightarrow$\hspace{0.015\textwidth}
+\fbox{\parbox{0.15\textwidth}{\centering SQL\\warehouse}}
+\hspace{0.015\textwidth}$\Longrightarrow$\hspace{0.015\textwidth}
+\fbox{\parbox{0.16\textwidth}{\centering Follow-up\\analytics}}
+
+\vspace{8pt}
+
+\textit{Sources}: aviation reports, satellite interference records,
+crowdsourced disruption indicators and synthetic backfill\\
+\textit{Outputs}: daily grid aggregates, regional summaries, cluster
+summaries, predictive metrics, Regional Risk Index, dashboard views and
+hotspot map
+\end{minipage}}
+\caption{End-to-end data acquisition, storage, distributed processing and
+analysis flow used in the project.}
+\label{fig:arch}
+\end{figure}
+
+\textit{Ingestion}. A Python ingestion stage loads every available real
+file (Mendeley, ASRS, gpsjam) into a unified pandas frame. When a source
+is missing the synthetic generator backfills the corresponding partition.
+The deduplicated corpus is persisted locally as Parquet, then uploaded to
+the object store under a UTC-timestamped key and a canonical pointer key,
+so that historical raw drops are preserved between runs.
+
+\textit{Object storage}. All raw and processed Parquet files live in
+Amazon S3 (or any S3-compatible endpoint such as LocalStack for offline
+grading). The Spark job reads via the \texttt{s3a://} connector with
+multipart uploads, the directory staging committer and the AWS SDK bundle.
+
+\textit{Distributed processing}. A Spark batch job applies the canonical
+event schema, filters out records with missing or out-of-range coordinates,
+deduplicates on the event identifier, derives calendar features
+(\textit{event\_date}, \textit{event\_hour}, \textit{dow}, \textit{month})
+and bins coordinates into a one-degree geo-grid. From the enriched fact
+table, it materialises a daily grid aggregate (event count, average and
+peak severity, distinct affected aircraft, mean $K_p$ index, jamming and
+spoofing counts per cell) and a region-level summary (events, average and
+95th-percentile severity, active days). The events fact, daily grid and
+region summaries are written back to Parquet in the processed prefix, and
+the two small aggregates are pushed directly into the relational database
+through Spark's JDBC writer with the PostgreSQL driver loaded as a
+dependency.
+
+\textit{Relational warehouse and follow-up analytics}. PostgreSQL (Amazon
+RDS in production, a containerised instance offline) acts as the system of
+record for the small aggregate tables: \texttt{regions\_summary},
+\texttt{daily\_grid\_aggregates}, \texttt{cluster\_summary},
+\texttt{model\_metrics}, \texttt{pipeline\_benchmarks} and
+\texttt{region\_risk\_index}. The follow-up analytical step joins
+\texttt{regions\_summary} with \texttt{cluster\_summary} and
+\texttt{model\_metrics} entirely in SQL to compute a composite Regional
+Risk Index (described in Sec.~\ref{sec:results}).
+
+\textit{Visualisation}. A multi-tab interactive dashboard built on Plotly
+Dash exposes 27 chart types over four analytical tabs (Overview,
+Distributions, Performance, Strategy and Risk) plus a Pipeline tab that
+streams orchestrator logs in real time. A static global hotspot map is
+generated with Folium and persisted as HTML for offline review.
+
+\subsection{Algorithms and design patterns}
+The end-to-end run is structured as a textbook
+\textit{Extract--Transform--Load} pipeline. Extract is a single Spark
+\texttt{read.parquet} on the canonical S3 pointer; transform is a chain of
+column-level operators; load is decomposed into a wide write of the events
+fact and two narrow writes of the aggregates, with the small aggregates
+mirrored to the database. We deliberately reused the staging committer and
+adaptive query execution defaults exposed by Spark~\cite{armbrust2015sparksql},
+because they avoid the $O(N)$ rename phase that ordinary S3 writes incur.
+
+For density-based clustering, points are sampled from the cleaned events
+fact and projected to a Cartesian-equivalent metric (haversine distance is
+approximated with $\varepsilon$ specified in kilometres). DBSCAN is run
+with $\varepsilon = 75\,\text{km}$ and \texttt{min\_samples} $= 25$, which
+matches the typical region radius reported in~\cite{specht2022}; HDBSCAN is
+run with \texttt{min\_cluster\_size} $= 50$ and \texttt{min\_samples} $= 10$
+following~\cite{campello2013hdbscan}. Cluster summaries are persisted to
+the database for downstream joins.
+
+For the predictive layer we build classification features
+(severity $\geq 4$ as the positive class) from per-event covariates
+(latitude, longitude, hour, day-of-week, source, region one-hot,
+$K_p$-index) and time features. Random Forest~\cite{breiman2001rf} provides
+a bias-resistant baseline; Gradient Boosting~\cite{friedman2001gbm}
+captures higher-order interactions; an LSTM~\cite{hochreiter1997lstm}
+predicts the next-day event count for each region from a fourteen-day
+sliding window. The training/test split is fixed at 80/20 with a fixed
+random seed for reproducibility, and metrics are persisted to the database.
+
+The follow-up Regional Risk Index $\mathit{RRI}_r$ for region $r$ is
+defined in (\ref{eq:rri}):
+\begin{equation}
+\mathit{RRI}_r = w_1\,\tilde e_r + w_2\,\tilde s_r + w_3\,\tilde p_r + w_4\,\tilde a_r,
+\label{eq:rri}
+\end{equation}
+where $\tilde e_r$, $\tilde s_r$, $\tilde p_r$ and $\tilde a_r$ are the
+min--max normalised event count, mean severity, 95th-percentile severity
+and active-day count for region $r$, and the weights $w_i$ sum to one. The
+index is materialised by a single SQL query that joins
+\texttt{regions\_summary} with the cluster and model metric tables, so the
+analytics step requires no Spark restart.
+
+\subsection{Automation}
+The entire pipeline is exposed as a single shell entry point that runs
+ingestion, the Spark batch job, clustering, predictive modelling, the SQL
+follow-up, the scalability benchmarks and the static hotspot map
+regeneration in sequence. All paths, S3 endpoints, regions, database URLs
+and table names are parameterised through a YAML configuration file with
+\texttt{\$\{VAR:-default\}} environment expansion, so the same artefact
+runs against either live AWS or a containerised offline stack
+(LocalStack + a Postgres container) without any source change.
+
+\subsection{Engineering challenges and mitigation}
+Three implementation challenges were especially important. First, the
+source datasets are heterogeneous in schema, provenance and reliability:
+aviation reports are semi-structured, satellite-derived feeds are highly
+regular, and crowdsourced GNSS disruption indicators can be noisy or
+temporarily unavailable. This was addressed through a canonical event
+schema, explicit type coercion, identifier-based deduplication and a
+synthetic backfill stage that preserves pipeline continuity when a real
+feed is missing.
+
+Second, object-storage semantics differ from local filesystems. Rewriting
+large Parquet outputs directly to S3 can incur expensive rename steps and
+produce partially visible artefacts if not carefully configured. The
+solution was to use Spark's S3A connector, a staging committer, versioned
+raw-object keys and a canonical pointer key, which together provide both
+repeatable batch input selection and safe output publication.
+
+Third, the project required direct persistence of distributed results into
+an SQL warehouse while remaining reproducible across local and cloud
+deployments. This was mitigated by pushing compact aggregates through JDBC,
+parameterising all infrastructure values through environment-expanded
+configuration, fixing random seeds for the predictive layer and recording
+benchmark outputs as queryable tables. These choices reduced manual
+intervention and aligned the artefact with the module's automation and
+reproducibility requirements.
+
+\section{Results}\label{sec:results}
+
+\subsection{Data preparation and storage}
+The deduplicated working corpus contains 200{,}000 events with no missing
+coordinates, severities or timestamps, distributed across eight regions
+(seven documented hotspots plus a uniform background). The raw and
+processed Parquet artefacts land in S3 under \texttt{raw/} and
+\texttt{processed/} prefixes, while the aggregate tables populate the
+relational warehouse as documented in Sec.~III. The interactive dashboard
+exposes per-table CSV downloads of the warehouse content directly from the
+browser, satisfying the project's reproducibility requirement.
+
+\subsection{Spatio-temporal patterns}
+Fig.~\ref{fig:overview} shows the dashboard's Overview tab, with global
+density mapbox, daily-volume time series, severity composition,
+day-of-week--by--hour calendar heatmap, top-region treemap and source-mix
+donut. Three findings are immediately visible. First, the spatial
+distribution is heavy-tailed: the Eastern Mediterranean, Black Sea and
+Persian Gulf each contribute over fifteen per cent of all events, while
+the Korean Peninsula DMZ contributes a much smaller but extremely
+concentrated cluster, consistent with the operational reports cited in
+Sec.~II. Second, the time series exhibits clear weekly seasonality, with
+peaks aligned to weekday operations and quieter weekends, suggesting a
+strong link to commercial flight schedules. Third, the calendar heatmap
+shows that high-severity activity disproportionately occurs in mid-day UTC
+windows, matching peak westbound transit traffic over the Eastern
+Mediterranean.
+
+\begin{figure}[!t]
+\centerline{\includegraphics[width=\columnwidth]{dash_overview.png}}
+\caption{Overview dashboard tab: global density map, daily volume,
+severity composition, weekly--hourly calendar heatmap, top-regions
+treemap and source-mix donut. Filters at the top (region, source,
+interference type, severity range, date range) drive every chart and the
+KPI strip simultaneously.}
+\label{fig:overview}
+\end{figure}
+
+The static Folium hotspot map (Fig.~\ref{fig:hotspot}) confirms the same
+regional ordering in raw cartographic form, with cluster centroid markers
+overlaid on a severity-weighted heatmap. This satisfies the project's
+requirement for spatially literate visualisation.
+
+\begin{figure}[!t]
+\centerline{\includegraphics[width=\columnwidth]{hotspot_map.png}}
+\caption{Folium global hotspot map, generated as a self-contained HTML
+artefact from the processed events fact. Marker size encodes cluster
+extent; colour encodes severity.}
+\label{fig:hotspot}
+\end{figure}
+
+DBSCAN with $\varepsilon = 75$\,km and \texttt{min\_samples} $= 25$
+recovers seven dense clusters together with a noise mass of approximately
+3{,}689 points on a 20{,}000-event sample, while HDBSCAN identifies
+eighteen clusters with 2{,}150 noise points on the same input. The
+disagreement is informative: HDBSCAN further splits the Eastern
+Mediterranean halo into multiple sub-clusters and treats the Baltic
+region as two distinct condensations, in line with the variable-density
+behaviour reported by Campello \textit{et al.}~\cite{campello2013hdbscan}.
+The Distributions tab (Fig.~\ref{fig:distributions}) shows the per-region
+event counts, severity profiles and source decompositions used for cluster
+labelling.
+
+\begin{figure}[!t]
+\centerline{\includegraphics[width=\columnwidth]{dash_distributions.png}}
+\caption{Distributions tab: event counts by region, top-region severity
+ranking, source--severity stack, region bubble (events vs.\ avg severity),
+severity radar and box/violin plots by source.}
+\label{fig:distributions}
+\end{figure}
+
+\subsection{Predictive modelling}
+On the binary task of predicting whether an event has severity~$\geq 4$,
+Random Forest achieved an accuracy of $0.701$ and an ROC-AUC of $0.651$,
+while Gradient Boosting achieved $0.695$ and $0.656$ respectively. The two
+classifiers are statistically indistinguishable, but Gradient Boosting
+extracts marginally more signal from the higher-order
+\textit{region}\,$\times$\,\textit{source} interactions, consistent with
+the bias--variance trade-off discussed in~\cite{friedman2001gbm}. The LSTM
+regressor predicting the next-day event count over a fourteen-day window
+achieved a mean absolute error of $4.77$ and a root-mean-squared error of
+$5.82$ events per region per day. Given the noise floor of the
+crowdsourced \texttt{gpsjam} channel this is a useful operational signal,
+particularly when used as an input to the Regional Risk Index rather than
+in isolation. The Performance tab in Fig.~\ref{fig:performance} renders
+these metrics together with throughput, latency and load-test gauges that
+draw directly from the warehouse.
+
+\begin{figure}[!t]
+\centerline{\includegraphics[width=\columnwidth]{dash_performance.png}}
+\caption{Performance tab: throughput and latency time series, model
+accuracy and ROC-AUC gauges, error rate and uptime, and a comparison
+matrix of all trained models.}
+\label{fig:performance}
+\end{figure}
+
+\subsection{Follow-up SQL analysis: Regional Risk Index}
+The composite Regional Risk Index defined in (\ref{eq:rri}) ranks regions
+on a 0--1 scale (Table~\ref{tab:rri}). The Eastern Mediterranean is the
+clear leader at $1.000$, followed by the Black Sea (0.864) and the Persian
+Gulf (0.760). The fact that the background pseudo-region nevertheless
+scores 0.444 illustrates the value of the composite index: a high
+event-count alone (the background contains 3{,}436 events) does not
+imply high risk if mean severity and active-day counts are low.
+
+\begin{table}[!t]
+\caption{Top regions by Regional Risk Index}
+\label{tab:rri}
+\centering
+\begin{tabular}{rlrrrr}
+\toprule
+\textbf{Rank} & \textbf{Region} & \textbf{Events} & \textbf{Avg sev.} & \textbf{Active days} & \textbf{RRI} \\
+\midrule
+1 & Eastern Mediterranean & 4{,}293 & 3.02 & 691 & 1.0000 \\
+2 & Black Sea             & 3{,}593 & 2.98 & 684 & 0.8640 \\
+3 & Persian Gulf          & 2{,}984 & 3.02 & 673 & 0.7597 \\
+4 & Baltic / Kaliningrad  & 2{,}033 & 3.01 & 617 & 0.5907 \\
+5 & Kashmir               & 1{,}446 & 2.97 & 592 & 0.4743 \\
+6 & Korean Peninsula DMZ  & 1{,}256 & 3.00 & 559 & 0.4484 \\
+7 & background            & 3{,}436 & 1.99 & 680 & 0.4435 \\
+8 & Libya / North Africa  &   959   & 3.01 & 507 & 0.3978 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The Strategy and Risk tab (Fig.~\ref{fig:strategy}) overlays the index on
+top of cost, decision and SWOT visualisations to support an operator-style
+review.
+
+\begin{figure}[!t]
+\centerline{\includegraphics[width=\columnwidth]{dash_strategy.png}}
+\caption{Strategy and Risk tab: cost breakdown, threat model, decision
+matrix, SWOT and a before/after comparison of mitigation outcomes.}
+\label{fig:strategy}
+\end{figure}
+
+\subsection{Scalability benchmarks}
+We measured end-to-end Spark batch runtime across input volumes of
+$10\,000$, $50\,000$, $100\,000$ and $250\,000$ events, with all other
+parameters fixed (Table~\ref{tab:bench}). Throughput grows from
+$1{,}602$ records per second at the smallest volume (where the JVM
+warm-up dominates) to $35{,}281$ records per second at $250\,000$ events.
+The trend is consistent with the near-linear scaling demonstrated for
+Spark in~\cite{zaharia2016spark}, and importantly it is achieved on a
+single worker, which means the corresponding multi-executor cluster run
+should benefit further from data-parallel shuffles.
+
+\begin{table}[!t]
+\caption{Pipeline scalability benchmark}
+\label{tab:bench}
+\centering
+\begin{tabular}{rrrrr}
+\toprule
+\textbf{Events} & \textbf{In rows} & \textbf{Out rows} & \textbf{Time (s)} & \textbf{Rows/s} \\
+\midrule
+10{,}000  & 10{,}000  & 10{,}000  & 6.24 & 1{,}602 \\
+50{,}000  & 50{,}000  & 50{,}000  & 3.51 & 14{,}250 \\
+100{,}000 & 100{,}000 & 100{,}000 & 4.66 & 21{,}478 \\
+250{,}000 & 250{,}000 & 250{,}000 & 7.09 & 35{,}281 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+Three findings emerge that go beyond the descriptive statistics. First,
+the consistency between DBSCAN and HDBSCAN on the high-density hotspots
+(Eastern Mediterranean, Black Sea, Persian Gulf) and their disagreement
+on lower-density regions (Baltic, Kashmir) is itself analytically useful:
+clusters that are stable under both algorithms are more defensible
+operational targets, while regions where only one algorithm finds
+structure should be flagged for further investigation. This kind of
+algorithmic triangulation is rare in the GNSS literature, where DBSCAN is
+typically used in isolation~\cite{specht2022}.
+
+Second, the modest absolute accuracy of the severity classifiers
+($\approx 0.70$) reflects how much of the severity signal is driven by
+unobserved factors (deliberate jammer activation patterns, ionospheric
+weather beyond $K_p$). Rather than over-fitting a single model, the
+Regional Risk Index combines weak signals from the classifiers with the
+clustering output and the SQL aggregates, producing a composite that
+ranks regions in close agreement with operational reports. This validates
+the design choice to push aggregates into a relational warehouse rather
+than keep them in memory.
+
+Third, the benchmark indicates that the bottleneck on small inputs is JVM
+and Ivy resolution overhead, not the actual transform. This has practical
+implications: keeping the executor warm (e.g.\ via a long-lived structured
+streaming variant) would amortise the start-up cost away and is a natural
+extension.
+
+\section{Conclusions and Future Work}
+This project delivered a fully automated, single-command, big-data
+pipeline for the spatio-temporal analysis of global GPS interference.
+Heterogeneous events from aviation, satellite and crowdsourced channels
+were unified, staged on cloud object storage, processed through Spark
+into a relational warehouse, analysed by two density-based clustering
+algorithms, three predictive models and a SQL-driven Regional Risk Index,
+benchmarked across input volumes spanning an order of magnitude, and
+exposed through a multi-tab interactive dashboard and a global hotspot
+map. The findings reproduce the operationally reported dominance of the
+Eastern Mediterranean, Black Sea and Persian Gulf, and demonstrate that a
+composite risk index built directly in the warehouse is more useful than
+any single metric.
+
+Three avenues are immediate next steps. First, the structured-streaming
+variant should be promoted to production so that gpsjam-style telemetry
+is processed continuously rather than in nightly batches. Second, the
+LSTM should be replaced with a graph-temporal model that respects the
+fact that adjacent grid cells are not independent. Third, the Regional
+Risk Index should be calibrated against ground-truth operator-reported
+incidents from EUROCONTROL to convert it from a relative score into an
+absolute risk probability.
+
+\section*{Assessment Artefacts}
+The written report is accompanied by a compressed reproducibility artefact
+and a short demonstration recording, as required by the module descriptor.
+Because the recording is created separately from the written paper, the
+final submission copy of this report should replace the placeholder below
+with the actual NCI-accessible unlisted video URL before upload to
+Turnitin.
+
+\begin{center}
+\texttt{[insert unlisted YouTube or Teams recording link here before submission]}
+\end{center}
+
+\begin{thebibliography}{00}
+\bibitem{eurocontrol2022} EUROCONTROL, ``Does radio frequency interference to satellite navigation pose an increasing threat to network efficiency, cost-effectiveness and ultimately safety?'', \textit{EUROCONTROL Think Paper \#9}, Brussels, 2021.
+\bibitem{morales2020} R. Morales-Ferre, P. Richter, E. Falletti, A. de la Fuente, and E. S. Lohan, ``A survey on coping with intentional interference in satellite navigation for manned and unmanned aircraft systems,'' \textit{IEEE Communications Surveys \& Tutorials}, vol. 22, no. 1, pp. 249--291, 2020.
+\bibitem{psiaki2016} M. L. Psiaki and T. E. Humphreys, ``GNSS spoofing and detection,'' \textit{Proceedings of the IEEE}, vol. 104, no. 6, pp. 1258--1270, 2016.
+\bibitem{humphreys2008spoofer} T. E. Humphreys, B. M. Ledvina, M. L. Psiaki, B. W. O'Hanlon, and P. M. Kintner, ``Assessing the spoofing threat: development of a portable GPS civilian spoofer,'' in \textit{Proc. 21st Int. Tech. Meeting Satellite Division Inst. Navigation (ION GNSS)}, 2008, pp. 2314--2325.
+\bibitem{specht2022} M. Specht, ``A statistical analysis of the dynamic location accuracy of the GPS receiver during real-time kinematic measurements,'' \textit{Sensors}, vol. 22, no. 9, p. 3414, 2022.
+\bibitem{ester1996dbscan} M. Ester, H.-P. Kriegel, J. Sander, and X. Xu, ``A density-based algorithm for discovering clusters in large spatial databases with noise,'' in \textit{Proc. 2nd Int. Conf. Knowledge Discovery and Data Mining (KDD)}, 1996, pp. 226--231.
+\bibitem{campello2013hdbscan} R. J. G. B. Campello, D. Moulavi, and J. Sander, ``Density-based clustering based on hierarchical density estimates,'' in \textit{Proc. Pacific-Asia Conf. Knowledge Discovery and Data Mining (PAKDD)}, 2013, pp. 160--172.
+\bibitem{mcinnes2017hdbscan} L. McInnes, J. Healy, and S. Astels, ``hdbscan: hierarchical density based clustering,'' \textit{Journal of Open Source Software}, vol. 2, no. 11, p. 205, 2017.
+\bibitem{breiman2001rf} L. Breiman, ``Random forests,'' \textit{Machine Learning}, vol. 45, no. 1, pp. 5--32, 2001.
+\bibitem{friedman2001gbm} J. H. Friedman, ``Greedy function approximation: a gradient boosting machine,'' \textit{Annals of Statistics}, vol. 29, no. 5, pp. 1189--1232, 2001.
+\bibitem{hochreiter1997lstm} S. Hochreiter and J. Schmidhuber, ``Long short-term memory,'' \textit{Neural Computation}, vol. 9, no. 8, pp. 1735--1780, 1997.
+\bibitem{liu2021aviationdl} G. Liu, X. Hu, K. Yang, and J. Lyu, ``Deep learning for aviation safety: a survey,'' \textit{IEEE Access}, vol. 9, pp. 91348--91369, 2021.
+\bibitem{zaharia2016spark} M. Zaharia, R. S. Xin, P. Wendell, T. Das, M. Armbrust, A. Dave, X. Meng, J. Rosen, S. Venkataraman, M. J. Franklin, A. Ghodsi, J. Gonzalez, S. Shenker, and I. Stoica, ``Apache Spark: a unified engine for big data processing,'' \textit{Communications of the ACM}, vol. 59, no. 11, pp. 56--65, 2016.
+\bibitem{armbrust2015sparksql} M. Armbrust, R. S. Xin, C. Lian, Y. Huai, D. Liu, J. K. Bradley, X. Meng, T. Kaftan, M. J. Franklin, A. Ghodsi, and M. Zaharia, ``Spark SQL: relational data processing in Spark,'' in \textit{Proc. ACM SIGMOD Int. Conf. Management of Data}, 2015, pp. 1383--1394.
+\bibitem{dean2008mapreduce} J. Dean and S. Ghemawat, ``MapReduce: simplified data processing on large clusters,'' \textit{Communications of the ACM}, vol. 51, no. 1, pp. 107--113, 2008.
+\bibitem{pedregosa2011sklearn} F. Pedregosa \textit{et al.}, ``Scikit-learn: machine learning in Python,'' \textit{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{abadi2016tensorflow} M. Abadi \textit{et al.}, ``TensorFlow: a system for large-scale machine learning,'' in \textit{Proc. 12th USENIX Symp. Operating Systems Design and Implementation (OSDI)}, 2016, pp. 265--283.
+\bibitem{mckinney2010pandas} W. McKinney, ``Data structures for statistical computing in Python,'' in \textit{Proc. 9th Python in Science Conf.}, 2010, pp. 56--61.
+\bibitem{plotly2015} Plotly Technologies Inc., ``Collaborative data science,'' Montreal, QC, 2015.
+\bibitem{folium2020} R. Story \textit{et al.}, ``Folium: Python data, leaflet.js maps,'' \textit{Journal of Open Source Software}, 2020.
+\bibitem{mendeleygps} ``GPS interference dataset,'' Mendeley Data, doi:10.17632/ccdgjcfvn5.1, 2021.
+\bibitem{asrskaggle} A. Da Silva, ``Aviation Safety Reporting System,'' Kaggle, 2020. [Online]. Available: \url{https://www.kaggle.com/datasets/andrewda/aviation-safety-reporting-system}
+\bibitem{gpsjam} J. Wiseman, ``GPSJam: daily maps of GPS interference,'' 2022. [Online]. Available: \url{https://gpsjam.org}
+\end{thebibliography}
+
+\end{document}

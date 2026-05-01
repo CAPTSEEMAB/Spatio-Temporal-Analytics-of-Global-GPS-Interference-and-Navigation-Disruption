@@ -1,0 +1,77 @@
+# ---------------------------------------------------------------------------
+# Spatio-Temporal Analytics of Global GPS Interference - configuration
+#
+# Single source of truth.  Every value is either a literal or an
+# ${ENV_VAR:-default} placeholder that is expanded by src/utils.py.
+# Nothing in the source code is hard-coded.
+# ---------------------------------------------------------------------------
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  synthetic_dir: data/synthetic
+  outputs_dir: outputs
+  models_dir: outputs/models
+  maps_dir: outputs/maps
+  reports_dir: outputs/reports
+  db_dir: outputs/db
+
+# ---------------------------------------------------------------------------
+# AWS S3 - source + processed object storage
+# ---------------------------------------------------------------------------
+storage:
+  type: s3
+  bucket: ${AWS_S3_BUCKET:-gps-analytics-diss}
+  region: ${AWS_REGION:-eu-west-1}
+  raw_prefix: raw
+  processed_prefix: processed
+  endpoint: ${AWS_S3_ENDPOINT:-}
+  access_key: ${AWS_ACCESS_KEY_ID:-}
+  secret_key: ${AWS_SECRET_ACCESS_KEY:-}
+  path_style: true
+  ssl: true
+
+# ---------------------------------------------------------------------------
+# AWS RDS - PostgreSQL output database
+# ---------------------------------------------------------------------------
+database:
+  url: ${GPS_DB_URL:-postgresql+psycopg2://gps:gps@localhost:5432/gps_analytics}
+  tables:
+    regions: regions_summary
+    daily_grid: daily_grid_aggregates
+    cluster_summary: cluster_summary
+    model_metrics: model_metrics
+    benchmarks: pipeline_benchmarks
+    region_risk_index: region_risk_index
+
+synthetic:
+  n_events: ${GPS_SYNTHETIC_N:-200000}
+  start_date: "2023-01-01"
+  end_date: "2024-12-31"
+  hotspots:seemab.shaik@nashtechglobal.com
+    - {name: "Eastern Mediterranean", lat: 34.5, lon: 33.0, radius_km: 350, intensity: 0.22}
+    - {name: "Black Sea",             lat: 44.0, lon: 35.0, radius_km: 400, intensity: 0.18}
+    - {name: "Persian Gulf",          lat: 26.5, lon: 52.0, radius_km: 380, intensity: 0.15}
+    - {name: "Baltic / Kaliningrad",  lat: 55.0, lon: 21.0, radius_km: 300, intensity: 0.10}
+    - {name: "Kashmir",               lat: 34.0, lon: 76.0, radius_km: 250, intensity: 0.07}
+    - {name: "Korean Peninsula DMZ",  lat: 38.0, lon: 127.5, radius_km: 200, intensity: 0.06}
+    - {name: "Libya / North Africa",  lat: 31.0, lon: 18.0, radius_km: 350, intensity: 0.05}
+
+clustering:
+  dbscan:
+    eps_km: 75
+    min_samples: 25
+  hdbscan:
+    min_cluster_size: 50
+    min_samples: 10
+
+prediction:
+  test_size: 0.2
+  random_state: 42
+  lstm:
+    sequence_length: 14
+    epochs: 10
+    batch_size: 64
+
+benchmarks:
+  sizes: [10000, 50000, 100000, 250000]

@@ -1,0 +1,72 @@
+{
+  "pipeline": [
+    {
+      "n_events": 10000,
+      "input_rows": 10000,
+      "output_rows": 10000,
+      "elapsed_s": 7.122,
+      "throughput_rows_per_s": 1404.1
+    },
+    {
+      "n_events": 50000,
+      "input_rows": 50000,
+      "output_rows": 50000,
+      "elapsed_s": 3.718,
+      "throughput_rows_per_s": 13447.3
+    },
+    {
+      "n_events": 100000,
+      "input_rows": 100000,
+      "output_rows": 100000,
+      "elapsed_s": 4.888,
+      "throughput_rows_per_s": 20457.3
+    },
+    {
+      "n_events": 250000,
+      "input_rows": 250000,
+      "output_rows": 250000,
+      "elapsed_s": 7.623,
+      "throughput_rows_per_s": 32797.4
+    }
+  ],
+  "clustering": [
+    {
+      "n_events": 10000,
+      "elapsed_s": 0.211,
+      "n_clusters": 7,
+      "n_noise": 2030
+    },
+    {
+      "n_events": 50000,
+      "elapsed_s": 1.659,
+      "n_clusters": 7,
+      "n_noise": 8661
+    },
+    {
+      "n_events": 100000,
+      "elapsed_s": 3.424,
+      "n_clusters": 7,
+      "n_noise": 17030
+    },
+    {
+      "n_events": 200000,
+      "elapsed_s": 10.857,
+      "n_clusters": 6,
+      "n_noise": 33783
+    }
+  ],
+  "models": [
+    {
+      "model": "random_forest",
+      "elapsed_s": 1.065,
+      "accuracy": 0.9272,
+      "roc_auc": 0.9602
+    },
+    {
+      "model": "gradient_boosting",
+      "elapsed_s": 11.344,
+      "accuracy": 0.9286,
+      "roc_auc": 0.963
+    }
+  ]
+}

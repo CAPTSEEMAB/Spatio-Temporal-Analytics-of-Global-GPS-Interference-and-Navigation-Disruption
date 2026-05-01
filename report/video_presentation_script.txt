@@ -1,0 +1,69 @@
+5-Minute Video Presentation Script
+Project: Spatio-Temporal Analytics of Global GPS Interference and Navigation Disruption
+
+Note: The lines beginning with "On screen" are directions for you. They are not meant to be read aloud.
+
+0:00 - 0:20
+On screen: Open README.md at the project root.
+Say:
+Hello, my name is [Your Name], and this is my Data Intensive Scalable Systems project on the spatio-temporal analytics of global GPS interference and navigation disruption. The aim of this project is to build a fully automated big-data pipeline that ingests multiple related datasets, processes them in Spark, stores the outputs in a database, and presents the results through follow-up analysis and interactive visualisation.
+
+0:20 - 0:40
+On screen: Stay on README.md and scroll to the data sources section.
+Say:
+The project uses three complementary sources: a GPS interference dataset, an aviation safety reporting dataset, and the gpsjam.org interference feed. These datasets are related because they describe navigation disruption from different viewpoints. When real files are missing, the system can generate realistic synthetic data so that the full workflow still runs end to end.
+
+0:40 - 1:00
+On screen: Switch to config.yaml.
+Say:
+This configuration file controls the whole system. It defines storage locations, database settings, synthetic data parameters, clustering thresholds, model settings, and benchmark sizes. This is important because it keeps the pipeline reproducible and avoids hard-coded values.
+
+1:00 - 1:30
+On screen: Switch to run_all.sh and point to the numbered execution steps.
+Say:
+This is the main automation entry point. It runs the complete pipeline in one control flow: ingestion, Spark processing, clustering, predictive modelling, follow-up SQL analysis, benchmarking, and hotspot-map generation. That means the project is not a collection of disconnected tasks. It is one integrated workflow from raw data to final outputs.
+
+1:30 - 1:55
+On screen: Stay briefly on run_all.sh, then switch to the dashboard Pipeline tab.
+Say:
+From an engineering perspective, the raw data is staged in blob storage using Amazon S3 semantics. Spark reads that data programmatically through the s3a connector, transforms it in a distributed environment, writes processed Parquet outputs back to storage, and pushes the analytical summaries directly into PostgreSQL. This satisfies the key project requirements for blob storage, distributed processing, and direct database persistence.
+
+1:55 - 2:20
+On screen: Move from the Pipeline tab to the Overview tab.
+Say:
+The Pipeline tab shows the operational execution side. I will now move to the Overview dashboard, which presents the main analytical results. The dashboard is interactive and supports filtering by region, source, interference type, severity, and date range.
+
+2:20 - 2:50
+On screen: Overview tab.
+Say:
+The Overview tab answers the first research question: where and when interference events cluster. The density map clearly highlights major hotspots, especially the Eastern Mediterranean, the Black Sea, and the Persian Gulf. The daily time-series chart shows temporal fluctuations, while the calendar heatmap shows when activity is most concentrated during the week and across the day.
+
+2:50 - 3:20
+On screen: Switch to the Distributions tab.
+Say:
+The Distributions tab gives a deeper breakdown by region, source, and severity. For clustering, the project uses both DBSCAN and HDBSCAN. DBSCAN recovered seven major dense clusters, while HDBSCAN found additional structure in regions with variable density. Using both algorithms makes the spatial analysis more robust because not all interference patterns have the same shape or intensity.
+
+3:20 - 3:50
+On screen: Switch to the Performance tab.
+Say:
+The next stage is predictive modelling. The project trains Random Forest, Gradient Boosting, and LSTM models. The first two are used for severity classification, and the LSTM is used for short-horizon forecasting. The reported results show about 0.70 classification accuracy and useful forecasting error levels. This tab also shows benchmark outputs, demonstrating that the Spark pipeline scales effectively as data volume increases.
+
+3:50 - 4:15
+On screen: Switch to the Strategy and Risk tab.
+Say:
+After the distributed processing stage, the project performs a follow-up SQL analysis by building a Regional Risk Index. This combines event volume, severity, duration, and cluster behaviour into a single composite score. That makes the final output more decision-oriented than raw counts alone and directly addresses the requirement for follow-up analysis on stored results.
+
+4:15 - 4:35
+On screen: Switch from the dashboard to hotspot_map.html.
+Say:
+In addition to the dashboard, the project produces a standalone hotspot map. This is useful for offline presentation and review, and it visually confirms the same high-risk regions identified by the clustering, modelling, and SQL analysis.
+
+4:35 - 5:00
+On screen: Switch back to README.md or the report PDF for closing.
+Say:
+To conclude, this project delivers a complete data-intensive solution: multi-source ingestion, blob storage, distributed Spark processing, direct database writing, clustering, predictive modelling, benchmarking, follow-up analysis, and interactive visualisation. The main findings show that GPS interference is strongly concentrated in a small number of geopolitical hotspots, that predictive models can provide useful operational insight, and that a database-driven Regional Risk Index supports clearer decision-making. Thank you for watching.
+
+Optional recording notes:
+- Pause briefly whenever you change file or dashboard tab.
+- Keep the mouse still while speaking about each visual.
+- If needed, slow down slightly during the Results section rather than adding more detail.
